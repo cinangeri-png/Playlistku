@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<title>AFAPAKEF Music Player</title>
+
+<style>
+:root{
+  --bg:#0f0820;
+  --glass:rgba(40,20,70,.6);
+  --accent:#8a2be2;
+  --soft:#cdbbff;
+}
+
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  font-family:Segoe UI,sans-serif;
+}
+
+body{
+  min-height:100vh;
+  background:radial-gradient(circle at top,#1a0c35,var(--bg));
+  color:#fff;
+  overflow:hidden;
+}
+
+/* GLASS */
+.glass{
+  background:var(--glass);
+  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  border:1px solid rgba(138,43,226,.25);
+  transform:translateZ(0);
+}
+
+/* LOCK */
+#lock{
+  position:fixed;
+  inset:0;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  z-index:50;
+}
+
+.lock-box{
+  width:320px;
+  padding:32px;
+  border-radius:22px;
+  text-align:center;
+}
+
+#pin-dots{
+  display:flex;
+  justify-content:center;
+  gap:10px;
+  margin:20px 0 26px;
+}
+
+.dot{
+  width:12px;
+  height:12px;
+  border-radius:50%;
+  background:#3a225c;
+}
+.dot.active{background:var(--accent)}
+
+#pin{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:14px;
+}
+
+.pin-btn{
+  height:60px;
+  border:none;
+  border-radius:16px;
+  background:#2c1647;
+  color:#fff;
+  font-size:20px;
+}
+
+/* PLAYLIST */
+#playlist{
+  height:100vh;
+  overflow-y:auto;
+  padding:22px;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+
+.song{
+  display:flex;
+  gap:14px;
+  padding:14px;
+  border-radius:16px;
+  margin-bottom:14px;
+  cursor:pointer;
+}
+
+.song:active{
+  background:#2c1647;
+  transform:scale(.98);
+}
+
+.song img{
+  width:56px;
+  height:56px;
+  border-radius:12px;
+  object-fit:cover;
+}
+
+/* PLAYER */
+#player{
+  position:fixed;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  padding:24px;
+  opacity:0;
+  transform:scale(.97);
+  pointer-events:none;
+  transition:.25s ease;
+  z-index:40;
+}
+
+#player.show{
+  opacity:1;
+  transform:scale(1);
+  pointer-events:auto;
+}
+
+#back{
+  position:absolute;
+  top:20px;
+  left:20px;
+  background:none;
+  border:none;
+  color:#fff;
+  font-size:16px;
+}
+
+#cover{
+  width:260px;
+  aspect-ratio:1/1;
+  border-radius:28px;
+  object-fit:cover;
+  margin-bottom:24px;
+}
+
+.playing{
+  animation:spin 22s linear infinite;
+}
+
+@keyframes spin{
+  to{transform:rotate(360deg)}
+}
+
+#title{font-size:20px}
+#artist{color:var(--soft);margin-bottom:22px}
+
+#controls{
+  width:100%;
+  max-width:380px;
+}
+
+input[type=range]{width:100%}
+
+#buttons{
+  display:flex;
+  gap:24px;
+  margin-top:28px;
+}
+
+.ctrl{
+  width:60px;
+  height:60px;
+  border-radius:50%;
+  border:none;
+  background:#2c1647;
+  color:#fff;
+}
+
+.ctrl.main{background:var(--accent)}
+
+audio{display:none}
+</style>
+</head>
+
+<body>
+
+<!-- LOCK -->
+<div id="lock" class="glass">
+  <div class="lock-box glass">
+    <h2>AFAPAKEF</h2>
+    <div id="pin-dots">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+    </div>
+    <div id="pin">
+      <button class="pin-btn">1</button><button class="pin-btn">2</button><button class="pin-btn">3</button>
+      <button class="pin-btn">4</button><button class="pin-btn">5</button><button class="pin-btn">6</button>
+      <button class="pin-btn">7</button><button class="pin-btn">8</button><button class="pin-btn">9</button>
+      <button class="pin-btn" style="visibility:hidden"></button>
+      <button class="pin-btn">0</button>
+      <button class="pin-btn" id="del">⌫</button>
+    </div>
+  </div>
+</div>
+
+<!-- PLAYLIST -->
+<div id="playlist"></div>
+
+<!-- PLAYER -->
+<div id="player" class="glass">
+  <button id="back">Back</button>
+  <img id="cover">
+  <div id="title">-</div>
+  <div id="artist">-</div>
+
+  <div id="controls">
+    <input type="range" id="progress" value="0">
+    <div>
+      <span id="current">0:00</span>
+      <span id="duration">0:00</span>
+    </div>
+  </div>
+
+  <div id="buttons">
+    <button class="ctrl" id="prev">Prev</button>
+    <button class="ctrl main" id="play">Play</button>
+    <button class="ctrl" id="next">Next</button>
+  </div>
+
+  <audio id="audio" preload="metadata"></audio>
+</div>
+
+<script>
+const PIN="222606";
+let input="",index=0,raf=null;
+
+/* LAGU – TIDAK DIUBAH */
+const songs=[
+ {title:"Bergema Sampai Selamanya",artist:"Nadhif Basalamah",src:"https://drive.google.com/uc?export=download&id=1I8VwB-dTp-tITHdFfVjZoWB4mBC8S0f9",cover:"cover1.jpg"},
+ {title:"Kota Ini Tak Sama Tanpamu",artist:"Nadhif Basalamah",src:"https://drive.google.com/uc?export=download&id=1pnON63NyNL7H1If0e-V5mVp9wb1Xm7U6",cover:"cover2.jpg"},
+ {title:"Penjaga Hati",artist:"Nadhif Basalamah",src:"https://drive.google.com/uc?export=download&id=1FArYrgIh6_ozt5Hq5d0Ji4ejiylF2UZd",cover:"cover3.jpg"},
+ {title:"Jatuh Cinta Lagi",artist:"Nadhif Basalamah",src:"https://drive.google.com/uc?export=download&id=1amRyyLaKs5QxjYDtscJfko7xcqlUxv3k",cover:"cover4.jpg"},
+ {title:"Nina",artist:"Feast",src:"https://drive.google.com/uc?export=download&id=1ppjrxcSz0s6MqHuZg8fY1OEeFqudqStg",cover:"cover5.jpg"},
+ {title:"Peradaban",artist:"Feast",src:"https://drive.google.com/uc?export=download&id=1PPuLlBFnk5sne5tXVCSxAGxGb86vGX7v",cover:"cover6.jpg"},
+ {title:"Hal",artist:"L",src:"https://drive.google.com/uc?export=download&id=1B5wIVyVMfU21IfnDs1TXB4E6zisVlj4i",cover:"cover/cover7.jpg"},
+ {title:"Sedia Aku Sebelum Hujan",artist:"Idgitaf",src:"https://drive.google.com/uc?export=download&id=10jZoZb_tkNBlzhHPebb9WmJloXmk5YG2",cover:"cover8.jpg"},
+ {title:"Monolog",artist:"Pamungkas",src:"https://drive.google.com/uc?export=download&id=1Q0Nl9xMuZ3Sas4ixYBB5462E6rDE1bN_",cover:"cover9.jpg"},
+ {title:"Everything U Are",artist:"Hindia",src:"https://drive.google.com/uc?export=download&id=1BOfDNZTyqwZay71MjFozPJ3CW_1uj5Cv",cover:"cover10.jpg"},
+ {title:"Lesung Pipi",artist:"Raim Laode",src:"https://drive.google.com/uc?export=download&id=1Sr19fJz-sYgdoyg7rtfO0EmVCmRGtV4W",cover:"cover11.jpg"},
+ {title:"Dan",artist:"Sheila On 7",src:"https://drive.google.com/uc?export=download&id=1dG8jQPzzeU_021ONNLMs__4ZZTcxeg2u",cover:"cover12.jpg"},
+ {title:"Tarot",artist:"Feast",src:"https://drive.google.com/uc?export=download&id=1u40ICJJigUg91m8tPe_U9P92pOQ7jEpx",cover:"cover13.jpg"},
+ {title:"Mangu",artist:"Fourtwnty",src:"https://drive.google.com/uc?export=download&id=17ncagLz4LMiIxLgOD3PEUzZbFTXLXPCU",cover:"cover14.jpg"},
+ {title:"Selamat Tinggal",artist:"Virgoun Feat",src:"https://drive.google.com/uc?export=download&id=1zC9VS7z7mbokwGhjcQ15m67AP_nZiXGS",cover:"cover15.jpg"},
+ {title:"Monokrom",artist:"Tulus",src:"https://drive.google.com/uc?export=download&id=1tnIomOjZSxlZlzk_HZximfj-A8iczkDO",cover:"cover16.jpg"},
+ {title:"Cincin",artist:"Hindia",src:"https://drive.google.com/uc?export=download&id=1hSWy5oGOc1SabvGHtdoVQMBwaGSXZEHN",cover:"cover17.jpg"},
+ {title:"Dirimu yang Dulu",artist:"Anggis Devaki",src:"https://drive.google.com/uc?export=download&id=1WVrPA9m7kEhG5IXyUpPRSFQB2WqrRmXI",cover:"cover18.jpg"},
+ {title:"Lihat Kebunku",artist:"Aku Jeje",src:"https://drive.google.com/uc?export=download&id=1myupbtW8fJP7JcznJ_hEzbIrhTU4hzsI",cover:"cover19.jpg"},
+ {title:"Bersenja Gurau",artist:"Raim Laode",src:"https://drive.google.com/uc?export=download&id=1NDmGcIu_TUMcCwgjEMC7K_qHIc-EfY6F",cover:"cover20.jpg"},
+ {title:"Serana",artist:"For Revenge",src:"https://drive.google.com/uc?export=download&id=1XFFMZ8lYsYScdKFmJNoriIOMKVAMUmyK",cover:"cover21.jpg"},
+ {title:"Rumah ke Rumah",artist:"Hindia",src:"https://drive.google.com/uc?export=download&id=1zOUng6z5QZqiIw_x20jld0VPxprvgwLZ",cover:"cover22.jpg"},
+ {title:"Bertaut",artist:"Nadin Amizah",src:"https://drive.google.com/uc?export=download&id=1VV9LVzI94zbGgiM8pdVLV3VvWBvtsCe9",cover:"cover23.jpg"},
+ {title:"Multo",artist:"Cup of Joe",src:"https://drive.google.com/uc?export=download&id=1W56vehYOz1xVJsO-MgMLS5LRzHoYveWF",cover:"cover/cover24.jpg"},
+ {title:"Sekarang Hingga Nanti Kita Tua",artist:"Dimas M",src:"https://drive.google.com/uc?export=download&id=1sAgBJ3x0BrgZ9x-SLPy6TPzEdkzGr2L-",cover:"cover25.jpg"},
+ {title:"December",artist:"Neck Deep",src:"https://drive.google.com/uc?export=download&id=1w0eDFtpRanqYNtKRjJtrUmC21E7_7qEn",cover:"cover26.jpg"},
+ {title:"Laskar Pelangi",artist:"Nidji",src:"https://drive.google.com/uc?export=download&id=1HhO4fE9kU1Ux13zN1X5ZVQUSn-7ERDtg",cover:"cover/cover27.jpg"},
+ {title:"Sempurna",artist:"Andra and The Backbone",src:"https://drive.google.com/uc?export=download&id=1MLEG1YelWbnLSoSUSSMUMsCfs8RchFAA",cover:"cover28.jpg"},
+ {title:"Jiwa yang Bersedih",artist:"Ghea Indrawari",src:"https://drive.google.com/uc?export=download&id=1nq3b8qgFEagcKh0wqXo_sCFQd_Qy4mYN",cover:"cover29.jpg"},
+ {title:"Kepompong",artist:"Sindentosca",src:"https://drive.google.com/uc?export=download&id=1W7hXgDgPUXGIt7mLlEvRe6RnN2XkBdyk",cover:"cover30.jpg"}
+];
+
+const lock=document.getElementById("lock");
+const playlist=document.getElementById("playlist");
+const player=document.getElementById("player");
+const audio=document.getElementById("audio");
+const cover=document.getElementById("cover");
+const titleEl=document.getElementById("title");
+const artistEl=document.getElementById("artist");
+const playBtn=document.getElementById("play");
+const nextBtn=document.getElementById("next");
+const prevBtn=document.getElementById("prev");
+const backBtn=document.getElementById("back");
+const progress=document.getElementById("progress");
+const current=document.getElementById("current");
+const duration=document.getElementById("duration");
+
+/* PIN */
+document.querySelectorAll(".pin-btn").forEach(b=>{
+  b.onclick=()=>{
+    if(b.id==="del") input=input.slice(0,-1);
+    else if(input.length<6) input+=b.textContent;
+    document.querySelectorAll(".dot").forEach((d,i)=>d.classList.toggle("active",i<input.length));
+    if(input.length===6){
+      if(input===PIN) lock.style.display="none";
+      else{
+        input="";
+        document.querySelectorAll(".dot").forEach(d=>d.classList.remove("active"));
+      }
+    }
+  }
+});
+
+/* PLAYLIST */
+songs.forEach((s,i)=>{
+  const el=document.createElement("div");
+  el.className="song glass";
+  el.innerHTML=`<img src="${s.cover}"><div><b>${s.title}</b><br><small>${s.artist}</small></div>`;
+  el.onclick=()=>playSong(i);
+  playlist.appendChild(el);
+});
+
+function playSong(i){
+  index=i;
+  const s=songs[i];
+  audio.src=s.src;
+  cover.src=s.cover;
+  titleEl.textContent=s.title;
+  artistEl.textContent=s.artist;
+  audio.play();
+  player.classList.add("show");
+}
+
+playBtn.onclick=()=>audio.paused?audio.play():audio.pause();
+nextBtn.onclick=()=>playSong((index+1)%songs.length);
+prevBtn.onclick=()=>playSong((index-1+songs.length)%songs.length);
+backBtn.onclick=()=>{
+  player.classList.remove("show");
+  audio.pause();
+};
+
+audio.onplay=()=>{
+  playBtn.textContent="Pause";
+  cover.classList.add("playing");
+  smoothProgress();
+};
+
+audio.onpause=()=>{
+  playBtn.textContent="Play";
+  cover.classList.remove("playing");
+  cancelAnimationFrame(raf);
+};
+
+audio.onended=()=>nextBtn.click();
+audio.onloadedmetadata=()=>duration.textContent=format(audio.duration);
+
+function smoothProgress(){
+  if(!audio.paused && audio.duration){
+    progress.value=(audio.currentTime/audio.duration)*100;
+    current.textContent=format(audio.currentTime);
+    raf=requestAnimationFrame(smoothProgress);
+  }
+}
+
+progress.oninput=()=>audio.currentTime=(progress.value/100)*audio.duration;
+
+function format(t){
+  return Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+}
+</script>
+
+</body>
+</html>
